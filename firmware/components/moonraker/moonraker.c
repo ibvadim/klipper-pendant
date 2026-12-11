@@ -1192,9 +1192,18 @@ static void handle_response(cJSON *message)
             ignored_exclude_objects_request_id = -1;
             return;
         }
-        set_state(MOONRAKER_PROTOCOL_ERROR,
-                  cJSON_IsString(message_text) ? message_text->valuestring : "Moonraker JSON-RPC error");
-        socket_closed = true;
+        /* A rejected RPC does not imply a broken WebSocket. In particular,
+         * Klippy may reject requests while shutting down, including replies
+         * to subscriptions invalidated by a restart notification. */
+        ESP_LOGW(TAG, "Moonraker RPC rejected: %s",
+                 cJSON_IsString(message_text) ? message_text->valuestring : "unknown error");
+        if (cJSON_IsNumber(id) && id->valueint == identify_request_id) {
+            identify_request_id = -1;
+            server_info_pending = true;
+        } else if (cJSON_IsNumber(id) && id->valueint == server_info_request_id) {
+            server_info_request_id = -1;
+            set_state(MOONRAKER_KLIPPY_WAIT, "Unable to read Klippy state");
+        }
         return;
     }
     cJSON *result = cJSON_GetObjectItemCaseSensitive(message, "result");

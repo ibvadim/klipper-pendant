@@ -630,10 +630,12 @@ static void refresh_printer_page(void)
     refresh_move_rows(&printer);
     refresh_tune_rows(&printer);
     if (fleet_printer_button != NULL) {
-        const char *status = printer.connection == PRINTER_CONNECTION_ONLINE ? "ONLINE" :
+        const char *status = printer.connection == PRINTER_CONNECTION_ONLINE && printer_is_error(&printer) ? "ERROR" :
+                             printer.connection == PRINTER_CONNECTION_ONLINE ? "ONLINE" :
                              printer.connection == PRINTER_CONNECTION_OFFLINE ? "OFFLINE" : "SETUP";
         ui_kit_set_row_text(fleet_printer_button, printer.name, status);
         ui_kit_set_row_tone(fleet_printer_button,
+                            printer.connection == PRINTER_CONNECTION_ONLINE && printer_is_error(&printer) ? UI_TONE_DANGER :
                             printer.connection == PRINTER_CONNECTION_ONLINE ? UI_TONE_SUCCESS :
                             printer.connection == PRINTER_CONNECTION_OFFLINE ? UI_TONE_MUTED : UI_TONE_WARNING);
         snprintf(text, sizeof(text), "Moonraker %s", printer_connection_text(printer.connection));
@@ -678,7 +680,8 @@ static void refresh_printer_page(void)
         const char *state = printer_is_error(&printer) ? "ERROR" :
                             printer.job_state == PRINTER_JOB_PAUSED ? "PAUSED" :
                             printer.job_state == PRINTER_JOB_PRINTING ? "PRINTING" :
-                            printer.operational_state == PRINTER_STATE_READY ? "READY" : "OFFLINE";
+                            printer.operational_state == PRINTER_STATE_READY ? "READY" :
+                            printer.connection == PRINTER_CONNECTION_ONLINE ? "CONNECTING" : "OFFLINE";
         lv_label_set_text(monitor_state_label, state);
         lv_obj_set_style_text_color(monitor_state_label,
             printer_is_error(&printer) ? ui_kit_tone_color(UI_TONE_DANGER) :
@@ -2767,7 +2770,8 @@ static void add_monitoring_card(const printer_state_t *printer)
     lv_label_set_text(monitor_state_label, printer_is_error(printer) ? "ERROR" :
                              printer->job_state == PRINTER_JOB_PAUSED ? "PAUSED" :
                              printer->job_state == PRINTER_JOB_PRINTING ? "PRINTING" :
-                             printer->operational_state == PRINTER_STATE_READY ? "READY" : "OFFLINE");
+                             printer->operational_state == PRINTER_STATE_READY ? "READY" :
+                             printer->connection == PRINTER_CONNECTION_ONLINE ? "CONNECTING" : "OFFLINE");
     lv_obj_set_style_text_font(monitor_state_label, &pendant_font_16, LV_PART_MAIN);
     lv_obj_set_style_text_color(monitor_state_label, printer_is_error(printer) ? ui_kit_tone_color(UI_TONE_DANGER) :
                                  printer_is_printing(printer) ? ui_kit_tone_color(UI_TONE_SUCCESS) :
