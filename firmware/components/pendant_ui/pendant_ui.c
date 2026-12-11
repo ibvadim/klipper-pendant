@@ -171,6 +171,7 @@ static uint32_t history_totals_generation_seen;
 static page_t current_page;
 static edit_field_t editor_field;
 static settings_wifi_t editable_wifi;
+static bool wifi_save_error;
 static settings_printer_t editable_printer;
 static settings_button_mapping_t editable_button_mapping;
 static bool button_mapping_editing;
@@ -1816,7 +1817,9 @@ static void edit_field_event(lv_event_t *event)
 static void save_network_event(lv_event_t *event)
 {
     (void)event;
-    if (settings_set_wifi(&editable_wifi) == ESP_OK) wifi_manager_reconfigure();
+    esp_err_t result = settings_set_wifi(&editable_wifi);
+    if (result == ESP_OK) result = wifi_manager_reconfigure();
+    wifi_save_error = result != ESP_OK;
     navigate_to(PAGE_NETWORK_SETUP);
 }
 
@@ -3641,7 +3644,10 @@ static void navigate_to(page_t page)
     }
     case PAGE_NETWORK_SETUP:
     {
-        if (previous_page != PAGE_NETWORK_SETUP) load_editable_settings();
+        if (previous_page != PAGE_NETWORK_SETUP) {
+            load_editable_settings();
+            wifi_save_error = false;
+        }
         lv_label_set_text(page_title, "Wi-Fi setup");
         lv_label_set_text(back_hint, "Save connects  |  Back: Settings");
         char item[80];
@@ -3651,6 +3657,9 @@ static void navigate_to(page_t page)
         add_inline_control("Password", "Change", UI_TONE_ACCENT, true,
                            edit_field_event, (void *)EDIT_WIFI_PASSWORD);
         add_commit_action("Save and connect", save_network_event, NULL);
+        if (wifi_save_error) {
+            add_nav_row("Check network and password", NULL, UI_TONE_WARNING, false, NULL, NULL);
+        }
         wifi_manager_status_t wifi;
         wifi_manager_get_status(&wifi);
         wifi_generation_seen = wifi.generation;

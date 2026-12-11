@@ -157,6 +157,15 @@ esp_err_t settings_set_wifi(const settings_wifi_t *wifi)
     if (wifi == NULL || !settings_wifi_is_configured(wifi)) return ESP_ERR_INVALID_ARG;
     if (strnlen(wifi->ssid, sizeof(wifi->ssid)) == sizeof(wifi->ssid) ||
         strnlen(wifi->password, sizeof(wifi->password)) == sizeof(wifi->password)) return ESP_ERR_INVALID_SIZE;
+    size_t password_len = strlen(wifi->password);
+    if (password_len > 0 && password_len < 8) return ESP_ERR_INVALID_ARG;
+    if (password_len == 64) {
+        for (size_t i = 0; i < password_len; ++i) {
+            char c = wifi->password[i];
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') ||
+                  (c >= 'A' && c <= 'F'))) return ESP_ERR_INVALID_ARG;
+        }
+    }
     return set_blob(SETTINGS_WIFI_KEY, wifi, sizeof(*wifi));
 }
 
