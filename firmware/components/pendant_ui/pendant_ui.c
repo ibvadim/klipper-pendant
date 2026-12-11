@@ -17,6 +17,7 @@
 #include "board.h"
 #include "moonraker.h"
 #include "ota_update.h"
+#include "pendant_fonts.h"
 #include "printer.h"
 #include "settings.h"
 #include "ui_kit.h"
@@ -704,8 +705,12 @@ static void refresh_printer_page(void)
         char eta[32];
         format_monitor_print_time(total, sizeof(total), eta, sizeof(eta), &printer,
                                   monitor_estimated_time_seconds);
-        lv_label_set_text(monitor_total_time_label, total);
-        lv_label_set_text(monitor_eta_label, eta);
+        if (strcmp(lv_label_get_text(monitor_total_time_label), total) != 0) {
+            lv_label_set_text(monitor_total_time_label, total);
+        }
+        if (strcmp(lv_label_get_text(monitor_eta_label), eta) != 0) {
+            lv_label_set_text(monitor_eta_label, eta);
+        }
     }
     if (monitor_hotend_label != NULL) {
         snprintf(text, sizeof(text), "%d / %d °C", printer.hotend_current_deci_c / 10,
@@ -1742,7 +1747,7 @@ static void open_editor(edit_field_t field)
     lv_obj_set_style_pad_row(editor_overlay, 6, LV_PART_MAIN);
     lv_obj_t *label = lv_label_create(editor_overlay);
     lv_label_set_text(label, title);
-    lv_obj_set_style_text_font(label, &lv_font_montserrat_18, LV_PART_MAIN);
+    lv_obj_set_style_text_font(label, &pendant_font_18, LV_PART_MAIN);
     lv_obj_set_style_text_color(label, ui_kit_color(UI_COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     if (field != EDIT_CONSOLE_COMMAND && field != EDIT_LEFT_BUTTON_GCODE && field != EDIT_RIGHT_BUTTON_GCODE) {
         lv_obj_t *hint_label = lv_label_create(editor_overlay);
@@ -1827,7 +1832,10 @@ static void select_network_event(lv_event_t *event)
     wifi_manager_network_t networks[8];
     size_t index = (size_t)(uintptr_t)lv_event_get_user_data(event);
     size_t count = wifi_manager_get_networks(networks, 8);
-    if (index < count) strlcpy(editable_wifi.ssid, networks[index].ssid, sizeof(editable_wifi.ssid));
+    if (index < count) {
+        if (strcmp(editable_wifi.ssid, networks[index].ssid) != 0) editable_wifi.password[0] = '\0';
+        strlcpy(editable_wifi.ssid, networks[index].ssid, sizeof(editable_wifi.ssid));
+    }
     navigate_to(PAGE_NETWORK_SETUP);
 }
 
@@ -2041,7 +2049,7 @@ static void add_exclude_map(void)
         }
         lv_obj_t *tag = lv_label_create(map); lv_label_set_text_fmt(tag, "%u", (unsigned)(i + 1));
         lv_obj_set_style_text_color(tag, ui_kit_tone_color(o->excluded ? UI_TONE_DANGER : o->current ? UI_TONE_ACCENT : UI_TONE_DEFAULT), LV_PART_MAIN);
-        lv_obj_set_style_text_font(tag, &lv_font_montserrat_16, LV_PART_MAIN);
+        lv_obj_set_style_text_font(tag, &pendant_font_16, LV_PART_MAIN);
         lv_obj_set_style_bg_opa(tag, LV_OPA_TRANSP, LV_PART_MAIN);
         lv_obj_set_style_pad_all(tag, 0, LV_PART_MAIN);
         lv_obj_align_to(tag, hit, LV_ALIGN_CENTER, 0, 0);
@@ -2083,7 +2091,7 @@ static void add_exclude_confirmation(const moonraker_exclude_object_t *object)
     lv_obj_set_height(name, LV_SIZE_CONTENT);
     lv_label_set_long_mode(name, LV_LABEL_LONG_WRAP);
     lv_label_set_text(name, exclude_object_label(object));
-    lv_obj_set_style_text_font(name, &lv_font_montserrat_18, LV_PART_MAIN);
+    lv_obj_set_style_text_font(name, &pendant_font_18, LV_PART_MAIN);
     lv_obj_set_style_text_color(name, ui_kit_tone_color(UI_TONE_DEFAULT), LV_PART_MAIN);
 
     if (object->polygon_count >= 3) {
@@ -2138,7 +2146,7 @@ static void add_exclude_confirmation(const moonraker_exclude_object_t *object)
     lv_label_set_text(description, object->current ?
         "Currently printing. Future moves for this part will be skipped." :
         "Future print moves for this part will be skipped.");
-    lv_obj_set_style_text_font(description, &lv_font_montserrat_14, LV_PART_MAIN);
+    lv_obj_set_style_text_font(description, &pendant_font_14, LV_PART_MAIN);
     lv_obj_set_style_text_color(description, ui_kit_tone_color(UI_TONE_MUTED), LV_PART_MAIN);
 
     add_nav_hold_row("Exclude this object", NULL, UI_TONE_DANGER,
@@ -2757,7 +2765,7 @@ static void add_monitoring_card(const printer_state_t *printer)
                              printer->job_state == PRINTER_JOB_PAUSED ? "PAUSED" :
                              printer->job_state == PRINTER_JOB_PRINTING ? "PRINTING" :
                              printer->operational_state == PRINTER_STATE_READY ? "READY" : "OFFLINE");
-    lv_obj_set_style_text_font(monitor_state_label, &lv_font_montserrat_16, LV_PART_MAIN);
+    lv_obj_set_style_text_font(monitor_state_label, &pendant_font_16, LV_PART_MAIN);
     lv_obj_set_style_text_color(monitor_state_label, printer_is_error(printer) ? ui_kit_tone_color(UI_TONE_DANGER) :
                                  printer_is_printing(printer) ? ui_kit_tone_color(UI_TONE_SUCCESS) :
                                  ui_kit_tone_color(UI_TONE_MUTED), LV_PART_MAIN);
@@ -2766,11 +2774,9 @@ static void add_monitoring_card(const printer_state_t *printer)
 
     monitor_job_label = lv_label_create(card);
     lv_label_set_text(monitor_job_label, printer->filename[0] ? printer->filename : "No active print");
-    /* The active filename stays readable in place. Reserve two lines instead
-     * of making the Monitor page itself scrollable. */
-    lv_label_set_long_mode(monitor_job_label, LV_LABEL_LONG_WRAP);
-    lv_obj_set_size(monitor_job_label, LV_PCT(100),
-                    lv_font_get_line_height(LV_FONT_DEFAULT) * 2);
+    /* Scroll long filenames within the card without overlapping the timing row. */
+    lv_label_set_long_mode(monitor_job_label, LV_LABEL_LONG_SCROLL_CIRCULAR);
+    lv_obj_set_width(monitor_job_label, LV_PCT(100));
     lv_obj_set_style_pad_all(monitor_job_label, 0, LV_PART_MAIN);
     lv_obj_set_style_text_color(monitor_job_label, ui_kit_tone_color(UI_TONE_DEFAULT), LV_PART_MAIN);
     lv_obj_align(monitor_job_label, LV_ALIGN_TOP_LEFT, 0, 25);
@@ -2781,17 +2787,21 @@ static void add_monitoring_card(const printer_state_t *printer)
                               monitor_estimated_time_seconds);
     monitor_total_time_label = lv_label_create(card);
     lv_label_set_text(monitor_total_time_label, total);
+    lv_label_set_long_mode(monitor_total_time_label, LV_LABEL_LONG_SCROLL_CIRCULAR);
+    lv_obj_set_width(monitor_total_time_label, LV_PCT(100));
     lv_obj_set_style_text_color(monitor_total_time_label, ui_kit_tone_color(UI_TONE_MUTED), LV_PART_MAIN);
-    lv_obj_align(monitor_total_time_label, LV_ALIGN_TOP_LEFT, 0, 70);
+    lv_obj_align(monitor_total_time_label, LV_ALIGN_TOP_LEFT, 0, 50);
     monitor_eta_label = lv_label_create(card);
     lv_label_set_text(monitor_eta_label, eta);
+    lv_label_set_long_mode(monitor_eta_label, LV_LABEL_LONG_SCROLL_CIRCULAR);
+    lv_obj_set_width(monitor_eta_label, LV_PCT(100));
     lv_obj_set_style_text_color(monitor_eta_label, ui_kit_tone_color(UI_TONE_MUTED), LV_PART_MAIN);
-    lv_obj_align(monitor_eta_label, LV_ALIGN_TOP_RIGHT, 0, 70);
+    lv_obj_align(monitor_eta_label, LV_ALIGN_TOP_LEFT, 0, 70);
 
     monitor_progress_label = lv_label_create(card);
     lv_label_set_text_fmt(monitor_progress_label, "%u.%u%%", printer->progress_tenths_percent / 10,
                           printer->progress_tenths_percent % 10);
-    lv_obj_set_style_text_font(monitor_progress_label, &lv_font_montserrat_22, LV_PART_MAIN);
+    lv_obj_set_style_text_font(monitor_progress_label, &pendant_font_22, LV_PART_MAIN);
     lv_obj_set_style_text_color(monitor_progress_label, ui_kit_tone_color(UI_TONE_ACCENT), LV_PART_MAIN);
     lv_obj_align(monitor_progress_label, LV_ALIGN_BOTTOM_LEFT, 0, 0);
     monitor_progress_bar = lv_bar_create(card);
@@ -2822,7 +2832,7 @@ static void add_temperature_and_position(const printer_state_t *printer)
     monitor_hotend_label = lv_label_create(hotend);
     lv_label_set_text_fmt(monitor_hotend_label, "%d / %d °C", printer->hotend_current_deci_c / 10,
                           printer->hotend_target_deci_c / 10);
-    lv_obj_set_style_text_font(monitor_hotend_label, &lv_font_montserrat_22, LV_PART_MAIN);
+    lv_obj_set_style_text_font(monitor_hotend_label, &pendant_font_22, LV_PART_MAIN);
     lv_obj_set_style_text_color(monitor_hotend_label, ui_kit_tone_color(UI_TONE_WARNING), LV_PART_MAIN);
     lv_obj_align(monitor_hotend_label, LV_ALIGN_BOTTOM_LEFT, 0, 0);
     label = lv_label_create(bed);
@@ -2832,7 +2842,7 @@ static void add_temperature_and_position(const printer_state_t *printer)
     monitor_bed_label = lv_label_create(bed);
     lv_label_set_text_fmt(monitor_bed_label, "%d / %d °C", printer->bed_current_deci_c / 10,
                           printer->bed_target_deci_c / 10);
-    lv_obj_set_style_text_font(monitor_bed_label, &lv_font_montserrat_22, LV_PART_MAIN);
+    lv_obj_set_style_text_font(monitor_bed_label, &pendant_font_22, LV_PART_MAIN);
     lv_obj_set_style_text_color(monitor_bed_label, ui_kit_tone_color(UI_TONE_WARNING), LV_PART_MAIN);
     lv_obj_align(monitor_bed_label, LV_ALIGN_BOTTOM_LEFT, 0, 0);
 
@@ -2842,7 +2852,7 @@ static void add_temperature_and_position(const printer_state_t *printer)
     label = lv_label_create(position);
     lv_label_set_text(label, "TOOLHEAD POSITION");
     lv_obj_set_style_text_color(label, ui_kit_tone_color(UI_TONE_MUTED), LV_PART_MAIN);
-    lv_obj_set_style_text_font(label, &lv_font_montserrat_14, LV_PART_MAIN);
+    lv_obj_set_style_text_font(label, &pendant_font_14, LV_PART_MAIN);
     lv_obj_align(label, LV_ALIGN_TOP_LEFT, 0, 0);
     monitor_position_label = lv_label_create(position);
     char text[96];
@@ -3503,7 +3513,7 @@ static void navigate_to(page_t page)
         console_output_label = lv_label_create(console_output);
         lv_obj_set_width(console_output_label, LV_PCT(100));
         lv_label_set_long_mode(console_output_label, LV_LABEL_LONG_WRAP);
-        lv_obj_set_style_text_font(console_output_label, &lv_font_montserrat_14, LV_PART_MAIN);
+        lv_obj_set_style_text_font(console_output_label, &pendant_font_14, LV_PART_MAIN);
         lv_obj_set_style_text_color(console_output_label, ui_kit_color(UI_COLOR_TEXT_PRIMARY), LV_PART_MAIN);
         console_new_rows = lv_btn_create(console_output);
         lv_obj_set_size(console_new_rows, 104, 26);
@@ -3653,6 +3663,8 @@ static void navigate_to(page_t page)
                          wifi.state == WIFI_MANAGER_CONNECTED ? UI_TONE_SUCCESS : UI_TONE_WARNING);
         if (wifi.scanning) {
             add_nav_row("Scanning nearby networks...", NULL, UI_TONE_MUTED, false, NULL, NULL);
+        } else if (wifi.scan_error) {
+            add_nav_row("Scan failed; try again", NULL, UI_TONE_WARNING, false, NULL, NULL);
         } else {
             wifi_manager_network_t networks[8];
             size_t count = wifi_manager_get_networks(networks, 8);
@@ -3785,7 +3797,7 @@ esp_err_t pendant_ui_init(void)
     lv_label_set_long_mode(header_printer_label, LV_LABEL_LONG_SCROLL_CIRCULAR);
     lv_obj_set_width(header_printer_label, 120);
     lv_obj_align(header_printer_label, LV_ALIGN_LEFT_MID, 16, 0);
-    lv_obj_set_style_text_font(header_printer_label, &lv_font_montserrat_18, LV_PART_MAIN);
+    lv_obj_set_style_text_font(header_printer_label, &pendant_font_18, LV_PART_MAIN);
     /* The selected printer is context, not a navigation control. */
     lv_obj_set_style_text_color(header_printer_label, ui_kit_tone_color(UI_TONE_DEFAULT), LV_PART_MAIN);
 
@@ -3793,7 +3805,7 @@ esp_err_t pendant_ui_init(void)
     lv_obj_set_width(command_feedback_label, 205);
     lv_obj_align(command_feedback_label, LV_ALIGN_TOP_LEFT, 10, 34);
     lv_label_set_long_mode(command_feedback_label, LV_LABEL_LONG_SCROLL_CIRCULAR);
-    lv_obj_set_style_text_font(command_feedback_label, &lv_font_montserrat_14, LV_PART_MAIN);
+    lv_obj_set_style_text_font(command_feedback_label, &pendant_font_14, LV_PART_MAIN);
     lv_obj_add_flag(command_feedback_label, LV_OBJ_FLAG_HIDDEN);
     command_feedback_timer = lv_timer_create(command_feedback_timer_cb, 3500, NULL);
     lv_timer_pause(command_feedback_timer);
@@ -3807,7 +3819,7 @@ esp_err_t pendant_ui_init(void)
 
     page_title = lv_label_create(screen);
     lv_obj_set_style_text_color(page_title, ui_kit_tone_color(UI_TONE_DEFAULT), LV_PART_MAIN);
-    lv_obj_set_style_text_font(page_title, &lv_font_montserrat_18, LV_PART_MAIN);
+    lv_obj_set_style_text_font(page_title, &pendant_font_18, LV_PART_MAIN);
     lv_obj_align(page_title, LV_ALIGN_TOP_LEFT, 12, 57);
     lv_obj_set_width(page_title, 296);
     lv_obj_set_height(page_title, 24);
@@ -3816,7 +3828,7 @@ esp_err_t pendant_ui_init(void)
     battery_label = lv_label_create(screen);
     /* 100% plus both Font Awesome glyphs needs more than 64 px at 14 pt. */
     lv_obj_set_width(battery_label, 84);
-    lv_obj_set_style_text_font(battery_label, &lv_font_montserrat_14, LV_PART_MAIN);
+    lv_obj_set_style_text_font(battery_label, &pendant_font_14, LV_PART_MAIN);
     lv_obj_set_style_text_align(battery_label, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
     lv_obj_align(battery_label, LV_ALIGN_TOP_RIGHT, -10, 17);
     wifi_signal_icon = lv_obj_create(screen);
@@ -3897,7 +3909,7 @@ esp_err_t pendant_ui_init(void)
     files_page_label = lv_label_create(files_pagination);
     lv_obj_set_width(files_page_label, 100);
     lv_obj_set_style_text_align(files_page_label, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
-    lv_obj_set_style_text_font(files_page_label, &lv_font_montserrat_18, LV_PART_MAIN);
+    lv_obj_set_style_text_font(files_page_label, &pendant_font_18, LV_PART_MAIN);
     lv_obj_set_style_text_color(files_page_label, ui_kit_tone_color(UI_TONE_DEFAULT), LV_PART_MAIN);
     lv_obj_align(files_page_label, LV_ALIGN_CENTER, 0, 0);
 
@@ -3930,7 +3942,7 @@ esp_err_t pendant_ui_init(void)
         lv_obj_t *label = lv_label_create(bottom_navigation[i]);
         lv_label_set_text(label, nav_labels[i]);
         lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
-        lv_obj_set_style_text_font(label, &lv_font_montserrat_14, LV_PART_MAIN);
+        lv_obj_set_style_text_font(label, &pendant_font_14, LV_PART_MAIN);
         lv_obj_center(label);
     }
 

@@ -1,4 +1,5 @@
 #include "ui_kit.h"
+#include "pendant_fonts.h"
 
 enum {
     DARK_BG = 0x141414, DARK_SURFACE = 0x1e1e1e, DARK_SURFACE_2 = 0x262626,
@@ -112,6 +113,7 @@ ui_theme_t ui_kit_get_theme(void)
 
 void ui_kit_apply_screen(lv_obj_t *screen)
 {
+    lv_obj_set_style_text_font(screen, &pendant_font_18, LV_PART_MAIN);
     lv_obj_set_style_bg_color(screen, ui_kit_color(UI_COLOR_BG), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_text_color(screen, ui_kit_color(UI_COLOR_TEXT_PRIMARY), LV_PART_MAIN);
@@ -128,7 +130,7 @@ lv_obj_t *ui_kit_create_section(lv_obj_t *parent, const char *title)
     lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
     lv_obj_set_height(label, LV_SIZE_CONTENT);
     lv_obj_set_style_text_color(label, ui_kit_color(UI_COLOR_TEXT_MUTED), LV_PART_MAIN);
-    lv_obj_set_style_text_font(label, &lv_font_montserrat_14, LV_PART_MAIN);
+    lv_obj_set_style_text_font(label, &pendant_font_14, LV_PART_MAIN);
     lv_obj_set_style_pad_left(label, 4, LV_PART_MAIN);
     lv_obj_set_style_pad_top(label, 4, LV_PART_MAIN);
     return label;
@@ -284,7 +286,7 @@ lv_obj_t *ui_kit_create_item(lv_obj_t *parent, lv_group_t *group,
     lv_obj_set_height(subtitle, 18);
     lv_obj_align(subtitle, LV_ALIGN_BOTTOM_LEFT, 0, -7);
     lv_obj_set_style_text_color(subtitle, ui_kit_color(UI_COLOR_TEXT_MUTED), LV_PART_MAIN);
-    lv_obj_set_style_text_font(subtitle, &lv_font_montserrat_14, LV_PART_MAIN);
+    lv_obj_set_style_text_font(subtitle, &pendant_font_14, LV_PART_MAIN);
 
     lv_obj_update_layout(row);
     layout_item_text(row, title, value);
@@ -349,7 +351,7 @@ lv_obj_t *ui_kit_create_wrapped_item(lv_obj_t *parent, lv_group_t *group,
     lv_obj_set_height(subtitle, LV_SIZE_CONTENT);
     lv_obj_align(subtitle, LV_ALIGN_BOTTOM_LEFT, 0, -7);
     lv_obj_set_style_text_color(subtitle, ui_kit_color(UI_COLOR_TEXT_MUTED), LV_PART_MAIN);
-    lv_obj_set_style_text_font(subtitle, &lv_font_montserrat_14, LV_PART_MAIN);
+    lv_obj_set_style_text_font(subtitle, &pendant_font_14, LV_PART_MAIN);
 
     /* The label measures itself after its constrained width is laid out. */
     lv_obj_update_layout(row);

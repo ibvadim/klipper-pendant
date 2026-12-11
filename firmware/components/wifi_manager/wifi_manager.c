@@ -5,6 +5,7 @@
 #include "esp_event.h"
 #include "esp_check.h"
 #include "esp_netif.h"
+#include "esp_timer.h"
 #include "esp_wifi.h"
 #include "lwip/inet.h"
 #include "settings.h"
@@ -13,9 +14,38 @@ static wifi_manager_status_t status = { .state = WIFI_MANAGER_UNCONFIGURED };
 static esp_netif_t *station_netif;
 static bool started;
 static bool configured;
+static bool scan_pending;
+static esp_timer_handle_t reconnect_timer;
 #define WIFI_MANAGER_MAX_NETWORKS 8
 static wifi_manager_network_t networks[WIFI_MANAGER_MAX_NETWORKS];
 static size_t network_count;
+static void bump_generation(void);
+
+static void reconnect_callback(void *arg)
+{
+    (void)arg;
+    if (configured && !status.scanning && !scan_pending) esp_wifi_connect();
+}
+
+static void schedule_reconnect(void)
+{
+    if (!configured || status.scanning || scan_pending) return;
+    esp_timer_stop(reconnect_timer);
+    esp_timer_start_once(reconnect_timer, 2000000);
+}
+
+static esp_err_t begin_scan(void)
+{
+    scan_pending = false;
+    esp_err_t result = esp_wifi_scan_start(NULL, false);
+    if (result != ESP_OK) {
+        status.scanning = false;
+        status.scan_error = true;
+        bump_generation();
+        schedule_reconnect();
+    }
+    return result;
+}
 
 static void bump_generation(void)
 {
@@ -37,17 +67,20 @@ static void event_handler(void *arg, esp_event_base_t base, int32_t event_id, vo
     if (base == WIFI_EVENT && event_id == WIFI_EVENT_STA_START) {
         if (!configured) return;
         status.state = WIFI_MANAGER_CONNECTING;
-        esp_wifi_connect();
+        bump_generation();
+        if (!status.scanning) esp_wifi_connect();
     } else if (base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
-        if (!configured) return;
-        status.state = WIFI_MANAGER_RECONNECTING;
+        if (configured) status.state = WIFI_MANAGER_RECONNECTING;
         status.ip[0] = '\0';
-        esp_wifi_connect();
+        bump_generation();
+        if (scan_pending) begin_scan();
+        else schedule_reconnect();
     } else if (base == WIFI_EVENT && event_id == WIFI_EVENT_SCAN_DONE) {
         wifi_ap_record_t records[WIFI_MANAGER_MAX_NETWORKS];
         uint16_t found = WIFI_MANAGER_MAX_NETWORKS;
         network_count = 0;
         status.scanning = false;
+        status.scan_error = ((wifi_event_sta_scan_done_t *)data)->status != 0;
         if (esp_wifi_scan_get_ap_records(&found, records) == ESP_OK) {
             for (uint16_t i = 0; i < found; ++i) {
                 if (records[i].ssid[0] == '\0') continue;
@@ -57,6 +90,7 @@ static void event_handler(void *arg, esp_event_base_t base, int32_t event_id, vo
             }
         }
         bump_generation();
+        if (status.state != WIFI_MANAGER_CONNECTED) schedule_reconnect();
     } else if (base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
         /* Moonraker consumes this state from another task.  Publish the
          * address before CONNECTED so it cannot open a TCP socket during the
@@ -65,6 +99,7 @@ static void event_handler(void *arg, esp_event_base_t base, int32_t event_id, vo
         status.state = status.ip[0] != '\0' ? WIFI_MANAGER_CONNECTED : WIFI_MANAGER_CONNECTING;
         wifi_ap_record_t ap;
         if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) status.rssi = ap.rssi;
+        bump_generation();
     }
 }
 
@@ -88,6 +123,8 @@ static esp_err_t apply_settings(void)
 
 esp_err_t wifi_manager_init(void)
 {
+    const esp_timer_create_args_t timer_args = { .callback = reconnect_callback, .name = "wifi_retry" };
+    ESP_RETURN_ON_ERROR(esp_timer_create(&timer_args, &reconnect_timer), "wifi_manager", "create retry timer");
     ESP_RETURN_ON_ERROR(esp_netif_init(), "wifi_manager", "netif init");
     ESP_RETURN_ON_ERROR(esp_event_loop_create_default(), "wifi_manager", "event loop init");
     station_netif = esp_netif_create_default_wifi_sta();
@@ -109,11 +146,21 @@ esp_err_t wifi_manager_start(void)
 
 esp_err_t wifi_manager_reconfigure(void)
 {
+    esp_timer_stop(reconnect_timer);
+    if (status.scanning) {
+        scan_pending = false;
+        esp_wifi_scan_stop();
+        status.scanning = false;
+    }
     esp_err_t result = apply_settings();
     if (result != ESP_OK) return result;
     if (!started) return wifi_manager_start();
     status.state = WIFI_MANAGER_CONNECTING;
-    return esp_wifi_connect();
+    status.ip[0] = '\0';
+    bump_generation();
+    result = esp_wifi_disconnect();
+    if (result == ESP_ERR_WIFI_NOT_CONNECT) return esp_wifi_connect();
+    return result;
 }
 
 void wifi_manager_get_status(wifi_manager_status_t *result)
@@ -127,13 +174,23 @@ esp_err_t wifi_manager_scan_start(void)
     if (status.scanning) return ESP_ERR_INVALID_STATE;
     network_count = 0;
     status.scanning = true;
+    status.scan_error = false;
     bump_generation();
-    esp_err_t result = esp_wifi_scan_start(NULL, false);
-    if (result != ESP_OK) {
-        status.scanning = false;
-        bump_generation();
+    esp_timer_stop(reconnect_timer);
+    if (status.state == WIFI_MANAGER_CONNECTING || status.state == WIFI_MANAGER_RECONNECTING) {
+        scan_pending = true;
+        esp_err_t result = esp_wifi_disconnect();
+        if (result == ESP_OK) return ESP_OK;
+        if (result != ESP_ERR_WIFI_NOT_CONNECT) {
+            scan_pending = false;
+            status.scanning = false;
+            status.scan_error = true;
+            bump_generation();
+            schedule_reconnect();
+            return result;
+        }
     }
-    return result;
+    return begin_scan();
 }
 
 size_t wifi_manager_get_networks(wifi_manager_network_t *result, size_t capacity)
